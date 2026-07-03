@@ -2,9 +2,9 @@
 
 ![MEGA-SNES_Pi_Metal](res/MEGA-SNES_Pi_Metal.png)
 
-A unified, low-latency, bare-metal dual console emulator for the Raspberry Pi 3B+. This project merges the **SNES-PI** and **MEGA-PI** emulators into a single bare-metal kernel, allowing real-time switching between **Super Nintendo Entertainment System (SNES)** and **Sega Mega Drive / Sega CD (Genesis)** consoles directly from the On-Screen Display (OSD) menu.
+A unified, low-latency, bare-metal multi-console emulator for the Raspberry Pi 3B+. This project merges **SNES-PI** and **MEGA-PI** with a new **NES** core into a single bare-metal kernel, allowing real-time switching between **Super Nintendo Entertainment System (SNES)**, **Sega Mega Drive / Sega CD (Genesis)**, and **Nintendo Entertainment System (NES)** directly from the On-Screen Display (OSD) menu.
 
-Built on the **Circle C++ bare-metal environment**, **Snes9x**, and **Picodrive**, it runs directly on the ARM CPU without an underlying operating system, ensuring maximum speed, minimal input latency, and exact hardware timing.
+Built on the **Circle C++ bare-metal environment**, **Snes9x**, **Picodrive**, and **Nofrendo** (for NES emulation), it runs directly on the ARM CPU without an underlying operating system, ensuring maximum speed, minimal input latency, and exact hardware timing.
 
 🎥 **Video Demonstration**: [Watch MEGA-SNES Pi Metal running on a Raspberry Pi 3B+](https://youtu.be/jyMUjcQem-0)
 
@@ -12,7 +12,7 @@ Built on the **Circle C++ bare-metal environment**, **Snes9x**, and **Picodrive*
 
 ### 🚀 Key Features
 
-* **Dual-Console Emulation**: Run both SNES and Sega Mega Drive/Mega CD games from a single boot image.
+* **Multi-Console Emulation**: Run SNES, Sega Mega Drive/Mega CD, and NES games from a single boot image.
 * **Low Latency**: Direct hardware access bypassing OS overhead, providing sub-millisecond input and audio response.
 * **Unified OSD Menu**: Dynamic graphical user interface featuring:
   * Dynamic header banners changing based on the selected system.
@@ -39,6 +39,7 @@ SD:/
       ├── snes/              (SNES ROM files: .sfc, .smc)
       ├── megadrive/         (Mega Drive ROM files: .bin, .md, .gen)
       ├── megacd/            (Sega CD ROM files: .iso, .cue, .chd)
+      ├── nes/               (NES ROM files: .nes)
       └── favorites.txt      (Auto-generated file tracking favorite games)
 ```
 
@@ -56,7 +57,7 @@ The emulator supports standard XInput gamepads out-of-the-box (like the **Gamesi
 * **A / B Buttons**: Start / select highlighted game.
 * **Y Button**: Add to Favorites (`*` prefix).
 * **X Button**: Remove from Favorites (Unfavorite).
-* **L / R Shoulder Buttons**: Switch emulator console mode (**SNES** $\leftrightarrow$ **Mega Drive**).
+* **L / R Shoulder Buttons**: Switch emulator console mode (cycles **SNES** / **NES** / **Mega Drive**).
 * **START + SELECT**: Resets or exits the current game to return to the OSD menu.
 
 ---
@@ -173,7 +174,7 @@ You will also need `make` and `zip` if you don't already have them installed:
 brew install make zip
 ```
 
-#### 2. Building the Unified Dual Emulator (Default)
+#### 2. Building the Unified Multi-System Emulator (Default)
 To build the unified kernel:
 ```bash
 cd snes-emulator
@@ -190,7 +191,7 @@ make -j$(nproc 2>/dev/null || sysctl -n hw.ncpu)
 This produces `mega-emulator/boot/kernel8-32.img`. Copy the files inside `mega-emulator/boot/` to your SD card.
 
 #### 4. Generating the SD Card Release Package
-To compile and package all boot files along with the required SD card folder tree (`roms/snes`, `roms/megadrive`, `roms/megacd`, and `bios`) automatically:
+To compile and package all boot files along with the required SD card folder tree (`roms/snes`, `roms/megadrive`, `roms/megacd`, `roms/nes`, and `bios`) automatically:
 ```bash
 ./build_release.sh
 ```
@@ -208,4 +209,5 @@ This project is built upon the incredible work of the following open-source proj
   * Repository: [notaz/picodrive](https://github.com/notaz/picodrive)
 * **Snes9x**: A portable, high-compatibility Super Nintendo Entertainment System (SNES) emulator.
   * Repository: [snes9xgit/snes9x](https://github.com/snes9xgit/snes9x)
-
+* **Nofrendo**: Nintendo Entertainment System (NES) emulation core used by this project's NES implementation.
+  * Repository: [lutris/nofrendo](https://github.com/lutris/nofrendo)

@@ -42,6 +42,7 @@ CNESOrchestrator::CNESOrchestrator(FATFS *pFileSystem)
 CNESOrchestrator::~CNESOrchestrator() {
     if (m_pMachine != nullptr) {
         nes_destroy(&m_pMachine);
+        m_pMachine = nullptr;
     }
     if (m_bInitialized) {
         vid_shutdown();
@@ -127,7 +128,10 @@ boolean CNESOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
 
     if (nes_insertcart(pRomName, m_pMachine) != 0) {
         CLogger::Get()->Write(FromOrchestrator, LogError, "nes_insertcart failed for %s", pRomName);
-        nes_destroy(&m_pMachine);
+        // nes_insertcart() tears down the machine internally on failure.
+        // Avoid double-destroying the same instance here.
+        m_pMachine = nullptr;
+        m_bRomLoaded = FALSE;
         return FALSE;
     }
 
@@ -160,13 +164,11 @@ void CNESOrchestrator::RunFrame() {
     g_SharedState.game_h[idx] = 240;
 
     NofrendoHostBeginFrame(g_SharedState.emu_frame_buffer[idx]);
-    m_pMachine->poweroff = false;
     nes_setcontext(m_pMachine);
-    NofrendoHostRequestSingleFrame();
 
     m_FrameCounter++;
 
-    nes_emulate();
+    nes_emulate_frame();
 
 #if AUDIO
     if (m_pMachine->apu != nullptr) {

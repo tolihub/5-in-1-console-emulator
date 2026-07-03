@@ -107,6 +107,7 @@ extern void nes_setfiq(uint8 state);
 extern void nes_nmi(void);
 extern void nes_irq(void);
 extern void nes_emulate(void);
+extern void nes_emulate_frame(void);
 
 extern void nes_reset(int reset_type);
 

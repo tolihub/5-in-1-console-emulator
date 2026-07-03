@@ -32,21 +32,34 @@
 static void map7_write(uint32 address, uint8 value)
 {
    int mirror;
+   int prg_bank;
+   rominfo_t *cart;
    UNUSED(address);
 
-   mmc_bankrom(32, 0x8000, value);
+   /* AxROM: low bits select 32K PRG bank; bit 4 selects one-screen mirror. */
+   prg_bank = value & 0x0F;
+   mmc_bankrom(32, 0x8000, prg_bank);
+
+   /* Keep CHR-RAM fixed to page 0 on AxROM boards (mapper 7). */
+   cart = mmc_getinfo();
+   if (cart && cart->vrom_banks == 0 && cart->vram)
+   {
+      ppu_setpage(8, 0, cart->vram);
+      ppu_mirrorhipages();
+   }
+
    mirror = (value & 0x10) >> 4;
    ppu_mirror(mirror, mirror, mirror, mirror);
 }
 
 static void map7_init(void)
 {
-   mmc_bankrom(32, 0x8000, 0);
+   map7_write(0x8000, 0);
 }
 
 static map_memwrite map7_memwrite[] =
 {
-   { 0x8000, 0xFFFF, map7_write },
+   { 0x4020, 0xFFFF, map7_write },
    {     -1,     -1, NULL }
 };
 

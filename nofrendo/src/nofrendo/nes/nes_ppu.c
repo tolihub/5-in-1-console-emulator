@@ -359,15 +359,6 @@ uint8 ppu_read(uint32 address)
              value |= PPU_STATF_STRIKE;
        }
 
-       {
-          static int stat_read_count = 0;
-          stat_read_count++;
-          if (stat_read_count % 1000 == 0 || (value & 0x80)) {
-             log_printf("ppu_read(0x2002): value=0x%02X, ppu.stat=0x%02X, PC=0x%04X, count=%d\n",
-                        value, ppu.stat, nes_getcontextptr()->cpu->pc_reg, stat_read_count);
-          }
-       }
-
        /* clear both vblank flag and vram address flipflop */
        ppu.stat &= ~PPU_STATF_VBLANK;
        ppu.flipflop = 0;
@@ -377,20 +368,10 @@ uint8 ppu_read(uint32 address)
       /* buffered VRAM reads */
       value = ppu.latch = ppu.vdata_latch;
 
-      /* VRAM only accessible during VBL */
-      if ((ppu.bg_on || ppu.obj_on) && !ppu.vram_accessible)
-      {
-         ppu.vdata_latch = 0xFF;
-         log_printf("VRAM read at $%04X, scanline %d\n",
-                    ppu.vaddr, nes_getcontextptr()->scanline);
-      }
-      else
-      {
-         uint32 addr = ppu.vaddr;
-         if (addr >= 0x3000)
-            addr -= 0x1000;
-         ppu.vdata_latch = PPU_MEM(addr);
-      }
+      uint32 addr = ppu.vaddr;
+      if (addr >= 0x3000)
+         addr -= 0x1000;
+      ppu.vdata_latch = PPU_MEM(addr);
 
       ppu.vaddr += ppu.vaddr_inc;
       ppu.vaddr &= 0x3FFF;
@@ -491,22 +472,12 @@ void ppu_write(uint32 address, uint8 value)
    case PPU_VDATA:
       if (ppu.vaddr < 0x3F00)
       {
-         /* VRAM only accessible during scanlines 241-260 */
-         if ((ppu.bg_on || ppu.obj_on) && !ppu.vram_accessible)
-         {
-            log_printf("VRAM write to $%04X, scanline %d\n",
-                       ppu.vaddr, nes_getcontextptr()->scanline);
-            PPU_MEM(ppu.vaddr) = 0xFF; /* corrupt */
-         }
-         else
-         {
-            uint32 addr = ppu.vaddr;
+         uint32 addr = ppu.vaddr;
 
-            if (false == ppu.vram_present && addr >= 0x3000)
-               ppu.vaddr -= 0x1000;
+         if (addr >= 0x3000)
+            addr -= 0x1000;
 
-            PPU_MEM(addr) = value;
-         }
+         PPU_MEM(addr) = value;
       }
       else
       {

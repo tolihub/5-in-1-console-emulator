@@ -24,6 +24,7 @@
 */
 
 #include <noftypes.h>
+#include <string.h>
 #include <nes_mmc.h>
 #include <nes.h>
 #include <log.h>
@@ -37,56 +38,148 @@
 
 static struct
 {
-   int counter, enabled;
-   int reset, latch;
+   int scanline, line_counter;
+   bool enabled;
+   uint8 status;
 } irq;
+
+static uint8 prg_mode;
+static uint8 prg_banks[4];
+static uint8 exram[0x400];
+static uint8 fill_nt[0x400];
+static uint8 nt_mode;
+
+static void map5_sync_nametable(void)
+{
+   uint8 *nt_base;
+   int i;
+
+   /* Build a canonical base pointer to CIRAM. */
+   ppu_mirror(0, 1, 2, 3);
+   nt_base = ppu_getpage(8) + 0x2000;
+
+   for (i = 0; i < 4; i++)
+   {
+      uint8 sel = (nt_mode >> (i * 2)) & 0x03;
+      uint32 region_base = 0x2000 + (i << 10);
+      uint8 *ptr;
+
+      switch (sel)
+      {
+      case 0: /* CIRAM NT0 */
+         ptr = nt_base + 0x0000 - region_base;
+         break;
+      case 1: /* CIRAM NT1 */
+         ptr = nt_base + 0x0400 - region_base;
+         break;
+      case 2: /* ExRAM */
+         ptr = exram - region_base;
+         break;
+      case 3: /* Fill mode */
+      default:
+         ptr = fill_nt - region_base;
+         break;
+      }
+
+      ppu_setpage(1, 8 + i, ptr);
+   }
+   ppu_mirrorhipages();
+}
+
+static void map5_set_fill_tile(uint8 value)
+{
+   int i;
+   for (i = 0; i < 0x3C0; i++)
+      fill_nt[i] = value;
+}
+
+static void map5_set_fill_attr(uint8 value)
+{
+   uint8 packed = (value & 3);
+   int i;
+   packed |= (packed << 2);
+   packed |= (packed << 4);
+   for (i = 0x3C0; i < 0x400; i++)
+      fill_nt[i] = packed;
+}
+
+static void map5_sync_prg(void)
+{
+   uint8 b0 = prg_banks[0] & 0x7F;
+   uint8 b1 = prg_banks[1] & 0x7F;
+   uint8 b2 = prg_banks[2] & 0x7F;
+   uint8 b3 = prg_banks[3] & 0x7F;
+
+   switch (prg_mode & 3)
+   {
+   case 0:
+      mmc_bankrom(32, 0x8000, b3 >> 2);
+      break;
+   case 1:
+      mmc_bankrom(16, 0x8000, b1 >> 1);
+      mmc_bankrom(16, 0xC000, b3 >> 1);
+      break;
+   case 2:
+      mmc_bankrom(16, 0x8000, b1 >> 1);
+      mmc_bankrom(8, 0xC000, b2);
+      mmc_bankrom(8, 0xE000, b3);
+      break;
+   case 3:
+   default:
+      mmc_bankrom(8, 0x8000, b0);
+      mmc_bankrom(8, 0xA000, b1);
+      mmc_bankrom(8, 0xC000, b2);
+      mmc_bankrom(8, 0xE000, b3);
+      break;
+   }
+}
 
 /* MMC5 - Castlevania III, etc */
 static void map5_hblank(int vblank)
 {
-   UNUSED(vblank);
+   int scanline = nes_getcontextptr()->scanline;
 
-   if (irq.counter == nes_getcontextptr()->scanline)
+   /* MMC5 scanline IRQs only track active rendering scanlines. */
+   if (vblank || scanline >= 240 || !ppu_enabled())
    {
-      if (true == irq.enabled)
+      irq.status &= ~(0x40 | 0x80);
+      irq.line_counter = 0;
+      return;
+   }
+
+   if (0 == (irq.status & 0x40))
+   {
+      irq.status |= 0x40;   /* in-frame */
+      irq.status &= ~0x80;  /* irq pending */
+      irq.line_counter = 0;
+   }
+   else
+   {
+      irq.line_counter++;
+      if (irq.line_counter == irq.scanline)
       {
-         nes_irq();
-         irq.reset = true;
+         irq.status |= 0x80;
+         if (irq.enabled)
+            nes_irq();
       }
-      //else 
-      //   irq.reset = false;
-      irq.counter = irq.latch;
    }
 }
 
 static void map5_write(uint32 address, uint8 value)
 {
-   static int page_size = 8;
-
-   /* ex-ram memory-- bleh! */
+   /* ExRAM CPU window. */
    if (address >= 0x5C00 && address <= 0x5FFF)
+   {
+      exram[address & 0x3FF] = value;
       return;
+   }
 
    switch (address)
    {
    case 0x5100:
       /* PRG page size setting */
-      /* 0:32k 1:16k 2,3:8k */
-      switch (value & 3)
-      {
-      case 0:
-         page_size = 32;
-         break;
-
-      case 1:
-         page_size = 16;
-         break;
-      
-      case 2:
-      case 3:
-         page_size = 8;
-         break;
-      }
+      prg_mode = value & 3;
+      map5_sync_prg();
       break;
 
    case 0x5101:
@@ -105,13 +198,18 @@ static void map5_write(uint32 address, uint8 value)
       break;
    
    case 0x5105:
-      /* TODO: exram needs to fill in nametables 2-3 */
-      ppu_mirror(value & 3, (value >> 2) & 3, (value >> 4) & 3, value >> 6);
+      nt_mode = value;
+      map5_sync_nametable();
       break;
 
    case 0x5106:
+      map5_set_fill_tile(value);
+      map5_sync_nametable();
+      break;
+
    case 0x5107:
-      /* ex-ram fill mode stuff */
+      map5_set_fill_attr(value);
+      map5_sync_nametable();
       break;
    
    case 0x5113:
@@ -119,36 +217,11 @@ static void map5_write(uint32 address, uint8 value)
       break;
    
    case 0x5114:
-      mmc_bankrom(8, 0x8000, value);
-      //if (page_size == 8)
-      //   mmc_bankrom(8, 0x8000, value);
-      break;
-
    case 0x5115:
-      mmc_bankrom(8, 0x8000, value);
-      mmc_bankrom(8, 0xA000, value + 1);
-      //if (page_size == 8)
-      //   mmc_bankrom(8, 0xA000, value);
-      //else if (page_size == 16)
-      //   mmc_bankrom(16, 0x8000, value >> 1);
-         //mmc_bankrom(16, 0x8000, value & 0xFE);
-      break;
-
    case 0x5116:
-      mmc_bankrom(8, 0xC000, value);
-      //if (page_size == 8)
-      //   mmc_bankrom(8, 0xC000, value);
-      break;
-
    case 0x5117:
-      //if (page_size == 8)
-      //   mmc_bankrom(8, 0xE000, value);
-      //else if (page_size == 16)
-      //   mmc_bankrom(16, 0xC000, value >> 1);
-         //mmc_bankrom(16, 0xC000, value & 0xFE);
-      //else if (page_size == 32)
-      //   mmc_bankrom(32, 0x8000, value >> 2);
-         //mmc_bankrom(32, 0x8000, value & 0xFC);
+      prg_banks[address & 3] = value;
+      map5_sync_prg();
       break;
 
    case 0x5120:
@@ -171,7 +244,7 @@ static void map5_write(uint32 address, uint8 value)
    case 0x5125:
    case 0x5126:
    case 0x5127:
-      /* more VROM shit? */
+      mmc_bankvrom(1, 0x1000 + ((address - 0x5124) << 10), value);
       break;
 
    case 0x5128:
@@ -191,14 +264,13 @@ static void map5_write(uint32 address, uint8 value)
       break;
 
    case 0x5203:
-      irq.counter = value;
-      irq.latch = value;
-//      irq.reset = false;
+      irq.scanline = value;
       break;
 
    case 0x5204:
       irq.enabled = (value & 0x80) ? true : false;
-//      irq.reset = false;
+      if (!irq.enabled)
+         irq.status &= ~0x80;
       break;
 
    default:
@@ -211,11 +283,16 @@ static void map5_write(uint32 address, uint8 value)
 
 static uint8 map5_read(uint32 address)
 {
+   if (address >= 0x5C00 && address <= 0x5FFF)
+      return exram[address & 0x3FF];
+
    /* Castlevania 3 IRQ counter */
    if (address == 0x5204)
    {
-      /* if reset == 1, we've hit scanline */
-      return (irq.reset ? 0x40 : 0x00);
+      /* bit 6=in-frame, bit 7=IRQ pending */
+      uint8 status = irq.status;
+      irq.status &= 0x40;
+      return status;
    }
    else
    {
@@ -228,13 +305,24 @@ static uint8 map5_read(uint32 address)
 
 static void map5_init(void)
 {
-   mmc_bankrom(8, 0x8000, MMC_LASTBANK);
-   mmc_bankrom(8, 0xA000, MMC_LASTBANK);
-   mmc_bankrom(8, 0xC000, MMC_LASTBANK);
-   mmc_bankrom(8, 0xE000, MMC_LASTBANK);
+   int last8k = (mmc_getinfo()->rom_banks * 2) - 1;
+   memset(exram, 0, sizeof(exram));
+   nt_mode = 0x44; /* default to vertical on power-up */
+   map5_set_fill_tile(0);
+   map5_set_fill_attr(0);
+   map5_sync_nametable();
 
-   irq.counter = irq.enabled = 0;
-   irq.reset = irq.latch = 0;
+   prg_mode = 3;
+   prg_banks[0] = 0;
+   prg_banks[1] = 1;
+   prg_banks[2] = (last8k > 0) ? (last8k - 1) : 0;
+   prg_banks[3] = (last8k > 0) ? last8k : 0;
+   map5_sync_prg();
+
+   irq.scanline = 0;
+   irq.line_counter = 0;
+   irq.enabled = false;
+   irq.status = 0;
 }
 
 /* incomplete SNSS definition */

@@ -396,8 +396,6 @@ void nes_emulate(void)
 
    last_ticks = osd_nofrendo_ticks();
    frames_to_render = 0;
-   nes.scanline_cycles = 0;
-   nes.fiq_cycles = (int) NES_FIQ_PERIOD;
 
 
    while (false == nes.poweroff)
@@ -433,6 +431,25 @@ void nes_emulate(void)
    }
 }
 
+/* single-frame emulation entry point for host-driven runtimes */
+void nes_emulate_frame(void)
+{
+#if AUDIO
+   osd_setsound(nes.apu->process);
+#endif
+
+   gui_tick(1);
+
+   if (true == nes.pause)
+   {
+      system_video(true);
+      return;
+   }
+
+   nes_renderframe(true);
+   system_video(true);
+}
+
 static void mem_trash(uint8 *buffer, int length)
 {
    int i;
@@ -457,6 +474,14 @@ void nes_reset(int reset_type)
    ppu_reset(reset_type);
    mmc_reset();
    nes6502_reset();
+
+   // These accumulators are per-machine timing state. Reinitializing them
+   // on each nes_emulate() call breaks timing-sensitive games when the host
+   // drives emulation one frame at a time.
+   nes.scanline = 0;
+   nes.scanline_cycles = 0;
+   nes.fiq_cycles = (int) NES_FIQ_PERIOD;
+   nes.fiq_occurred = false;
 
    nes.scanline = 241;
 
