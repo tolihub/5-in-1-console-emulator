@@ -84,6 +84,10 @@ void COSDMenu::ScanRoms() {
                             my_strcasecmp(pDot, "smc") == 0) {
                             matches = TRUE;
                         }
+                    } else if (system == RomSystem_NES) {
+                        if (my_strcasecmp(pDot, "nes") == 0) {
+                            matches = TRUE;
+                        }
                     } else if (system == RomSystem_MD || system == RomSystem_MCD) {
                         if (my_strcasecmp(pDot, "bin") == 0 ||
                             my_strcasecmp(pDot, "md") == 0 ||
@@ -112,6 +116,7 @@ void COSDMenu::ScanRoms() {
     };
 
     scan_dir("SD:/roms/snes", "snes/", RomSystem_SNES);
+    scan_dir("SD:/roms/nes", "nes/", RomSystem_NES);
     scan_dir("SD:/roms/megadrive", "megadrive/", RomSystem_MD);
     scan_dir("SD:/roms/megacd", "megacd/", RomSystem_MCD);
 
@@ -155,6 +160,12 @@ void COSDMenu::FilterSystemRoms() {
                 m_SystemIndices[m_SystemCount++] = i;
             }
         }
+    } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+        for (int i = 0; i < m_RomCount; i++) {
+            if (m_RomSystems[i] == RomSystem_NES) {
+                m_SystemIndices[m_SystemCount++] = i;
+            }
+        }
     } else {
         for (int i = 0; i < m_RomCount; i++) {
             if (m_RomSystems[i] == RomSystem_MD || m_RomSystems[i] == RomSystem_MCD) {
@@ -172,7 +183,7 @@ void COSDMenu::CalculateTabLabels() {
     strcpy(m_TabLabels[1], "FAV");
 
     // Tab 5: "MCD"
-    if (g_SharedState.active_emu_mode != EmuMode_SNES) {
+    if (g_SharedState.active_emu_mode == EmuMode_MD) {
         strcpy(m_TabLabels[5], "MCD");
     } else {
         m_TabLabels[5][0] = '\0';
@@ -420,7 +431,7 @@ void COSDMenu::MoveDown() {
 }
 
 void COSDMenu::MoveLeft() {
-    int num_tabs = (g_SharedState.active_emu_mode == EmuMode_SNES) ? 5 : 6;
+    int num_tabs = (g_SharedState.active_emu_mode == EmuMode_MD) ? 6 : 5;
     if (m_ActiveTab > 0) {
         m_ActiveTab--;
     } else {
@@ -432,7 +443,7 @@ void COSDMenu::MoveLeft() {
 }
 
 void COSDMenu::MoveRight() {
-    int num_tabs = (g_SharedState.active_emu_mode == EmuMode_SNES) ? 5 : 6;
+    int num_tabs = (g_SharedState.active_emu_mode == EmuMode_MD) ? 6 : 5;
     if (m_ActiveTab < num_tabs - 1) {
         m_ActiveTab++;
     } else {

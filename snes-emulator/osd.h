@@ -38,6 +38,7 @@ private:
 private:
     enum RomSystem : int {
         RomSystem_SNES,
+        RomSystem_NES,
         RomSystem_MD,
         RomSystem_MCD
     };

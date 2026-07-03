@@ -232,7 +232,7 @@ static const char *GetBiosFilename(int *region, const char *cd_fname) {
         snprintf(bios_path, sizeof(bios_path), "SD:/bios/bios_CD_J.bin");
     }
     
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Sega CD BIOS requested for region %d, returning path: %s", reg, bios_path);
+    CLogger::Get()->Write(FromOrchestrator, LogDebug, "Sega CD BIOS requested for region %d, returning path: %s", reg, bios_path);
     return bios_path;
 }
 
@@ -258,7 +258,6 @@ boolean CMDOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
             CLogger::Get()->Write(FromOrchestrator, LogError, "Picodrive failed to load CD image: %s (type %d)", pRomName, type);
             return FALSE;
         }
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "CD Image Loaded Successfully! Type: %d", type);
     } else {
         // Ensure ROM size is within bounds
         if (nRomSize > ROM_BUFFER_SIZE) {
@@ -289,13 +288,11 @@ boolean CMDOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
             return FALSE;
         }
 
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "ROM Loaded Successfully! Type: %d", type);
     }
 
     strncpy(m_CurrentRomName, pRomName, sizeof(m_CurrentRomName) - 1);
     m_CurrentRomName[sizeof(m_CurrentRomName) - 1] = '\0';
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Configuring emulator draw formats, controls, and power...");
     
     // Set draw format
     PicoDrawSetOutFormat(PDF_RGB555, 0);
@@ -322,7 +319,6 @@ boolean CMDOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
     Pico.m.padDelay[1] = 0;
     Pico.m.frame_count = 0;
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Emulator power-on and reset completed!");
 
     // Free existing rewind buffers if any
     for (int i = 0; i < 6; i++) {
@@ -345,13 +341,13 @@ boolean CMDOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
     int size_ret = PicoStateFP(&temp_state, 1, nullptr, state_skip, nullptr, state_fseek);
     if (size_ret == 0 && temp_state.pos > 0) {
         m_nStateSize = temp_state.pos;
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "PicoDrive state size detected: %u bytes", m_nStateSize);
+        CLogger::Get()->Write(FromOrchestrator, LogDebug, "PicoDrive state size detected: %u bytes", m_nStateSize);
     } else {
         m_nStateSize = 512 * 1024; // Fallback to 512KB
         CLogger::Get()->Write(FromOrchestrator, LogWarning, "PicoDrive state size detection failed, using fallback: %u bytes", m_nStateSize);
     }
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Allocating rewind buffer (6 slots of %u bytes)", m_nStateSize);
+    CLogger::Get()->Write(FromOrchestrator, LogDebug, "Allocating rewind buffer (6 slots of %u bytes)", m_nStateSize);
     for (int i = 0; i < 6; i++) {
         m_pRewindBuffers[i] = new u8[m_nStateSize];
     }
@@ -366,11 +362,6 @@ void CMDOrchestrator::RunFrame() {
     // Ensure the video thread has consumed the previous frame of this buffer before writing
     while (g_SharedState.video_frame_ready) {
         CTimer::SimpleusDelay(100);
-    }
-
-    static int frame_count = 0;
-    if (frame_count < 10) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "RunFrame starting frame %d...", frame_count);
     }
 
     // Map global input pad state into PicoIn, masking inputs when START + SELECT combo is held
@@ -397,11 +388,6 @@ void CMDOrchestrator::RunFrame() {
     // Capture rewind state if 1 second elapsed
     CaptureRewindState();
 
-    if (frame_count < 10) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "RunFrame finished frame %d.", frame_count);
-        frame_count++;
-    }
-
     // Flip buffers
     g_SharedState.emu_read_idx = idx;
     g_SharedState.emu_write_idx = 1 - idx;
@@ -425,11 +411,8 @@ void CMDOrchestrator::SaveState(int slot) {
     }
     sprintf(stateName + strlen(stateName), ".s%d", slot);
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Saving state to: %s", stateName);
     int ret = PicoState(stateName, 1);
-    if (ret == 0) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "State saved successfully!");
-    } else {
+    if (ret != 0) {
         CLogger::Get()->Write(FromOrchestrator, LogError, "Failed to save state! error=%d", ret);
     }
 }
@@ -446,11 +429,8 @@ void CMDOrchestrator::LoadState(int slot) {
     }
     sprintf(stateName + strlen(stateName), ".s%d", slot);
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Loading state from: %s", stateName);
     int ret = PicoState(stateName, 0);
-    if (ret == 0) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "State loaded successfully!");
-    } else {
+    if (ret != 0) {
         CLogger::Get()->Write(FromOrchestrator, LogError, "Failed to load state! error=%d", ret);
     }
 }
@@ -493,7 +473,6 @@ void CMDOrchestrator::RewindState() {
     // The oldest state is index 0 if not full, or m_nRewindWriteIdx if full (exactly 5s ago)
     int loadIdx = (m_nRewindCount == 6) ? m_nRewindWriteIdx : 0;
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Rewinding MD state... loading index %d", loadIdx);
     if (m_pRewindBuffers[loadIdx] != nullptr) {
         struct savestate_state state = { 0 };
         state.load_buf = (const char *)m_pRewindBuffers[loadIdx];
@@ -503,7 +482,6 @@ void CMDOrchestrator::RewindState() {
 
         int ret = PicoStateFP(&state, 0, state_read, nullptr, state_eof, state_fseek);
         if (ret == 0) {
-            CLogger::Get()->Write(FromOrchestrator, LogNotice, "Rewind state loaded successfully!");
             // Reset rewind buffers to clean slate with current loaded state
             m_nRewindWriteIdx = 0;
             memcpy(m_pRewindBuffers[0], m_pRewindBuffers[loadIdx], m_nStateSize);

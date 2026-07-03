@@ -31,6 +31,7 @@
 #include "shared_state.h"
 #include "osd.h"
 #include "snes_orchestrator.h"
+#include "nes_orchestrator.h"
 #include "md_orchestrator.h"
 
 enum TShutdownMode {
@@ -93,6 +94,7 @@ private:
 
     COSDMenu           *m_pOSDMenu;
     CSNESOrchestrator  *m_pSNESOrchestrator;
+    CNESOrchestrator   *m_pNESOrchestrator;
     CMDOrchestrator    *m_pMDOrchestrator;
 
     volatile TShutdownMode m_ShutdownMode;

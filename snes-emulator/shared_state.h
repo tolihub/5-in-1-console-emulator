@@ -4,10 +4,11 @@
 #include <circle/types.h>
 #include "audio_ring_buffer.h"
 
-#define MAX_ROMS 4096
+#define MAX_ROMS 8192
 
 enum EmuMode {
     EmuMode_SNES,
+    EmuMode_NES,
     EmuMode_MD
 };
 

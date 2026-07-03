@@ -76,7 +76,7 @@ void S9xExit(void) {
 }
 
 void S9xMessage(int type, int number, const char *message) {
-    CLogger::Get()->Write("snes9x", LogNotice, "[Snes9x Msg] Type=%d Num=%d: %s", type, number, message);
+    CLogger::Get()->Write("snes9x", LogDebug, "[Snes9x Msg] Type=%d Num=%d: %s", type, number, message);
 }
 
 bool8 S9xOpenSoundDevice(void) {
@@ -216,7 +216,6 @@ boolean CSNESOrchestrator::Initialize() {
         return FALSE;
     }
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "smp.apuram address: %p", SNES::smp.apuram);
 
     // 3. Initialize Sound
     S9xInitSound(128); // 128ms buffer capacity to prevent overflow dropouts
@@ -271,7 +270,6 @@ boolean CSNESOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
         return FALSE;
     }
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "ROM Loaded Successfully!");
 
     strncpy(m_CurrentRomName, pRomName, sizeof(m_CurrentRomName) - 1);
     m_CurrentRomName[sizeof(m_CurrentRomName) - 1] = '\0';
@@ -280,7 +278,6 @@ boolean CSNESOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
     S9xSoftReset();
     S9xControlsSoftReset();
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "LoadROM successfully completed!");
 
     // Free existing rewind buffers if any
     for (int i = 0; i < 6; i++) {
@@ -294,7 +291,6 @@ boolean CSNESOrchestrator::LoadROM(const char *pRomName, unsigned nRomSize) {
     m_nRewindFrameCounter = 0;
     m_nStateSize = S9xFreezeSize();
     
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Allocating rewind buffer (6 slots of %u bytes)", m_nStateSize);
     for (int i = 0; i < 6; i++) {
         m_pRewindBuffers[i] = new u8[m_nStateSize];
     }
@@ -387,11 +383,8 @@ void CSNESOrchestrator::SaveState(int slot) {
     }
     sprintf(stateName + strlen(stateName), ".s%d", slot);
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Saving state to: %s", stateName);
     bool8 ret = S9xFreezeGame(stateName);
-    if (ret) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "State saved successfully!");
-    } else {
+    if (!ret) {
         CLogger::Get()->Write(FromOrchestrator, LogError, "Failed to save state!");
     }
 }
@@ -408,11 +401,8 @@ void CSNESOrchestrator::LoadState(int slot) {
     }
     sprintf(stateName + strlen(stateName), ".s%d", slot);
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Loading state from: %s", stateName);
     bool8 ret = S9xUnfreezeGame(stateName);
-    if (ret) {
-        CLogger::Get()->Write(FromOrchestrator, LogNotice, "State loaded successfully!");
-    } else {
+    if (!ret) {
         CLogger::Get()->Write(FromOrchestrator, LogError, "Failed to load state!");
     }
 }
@@ -445,11 +435,9 @@ void CSNESOrchestrator::RewindState() {
     // The oldest state is index 0 if not full, or m_nRewindWriteIdx if full (exactly 5s ago)
     int loadIdx = (m_nRewindCount == 6) ? m_nRewindWriteIdx : 0;
 
-    CLogger::Get()->Write(FromOrchestrator, LogNotice, "Rewinding SNES state... loading index %d", loadIdx);
     if (m_pRewindBuffers[loadIdx] != nullptr) {
         int ret = S9xUnfreezeGameMem(m_pRewindBuffers[loadIdx], m_nStateSize);
         if (ret == 1 || ret == TRUE) { // SUCCESS is usually 1
-            CLogger::Get()->Write(FromOrchestrator, LogNotice, "Rewind state loaded successfully!");
             // Reset rewind buffers to clean slate with current loaded state
             m_nRewindWriteIdx = 0;
             memcpy(m_pRewindBuffers[0], m_pRewindBuffers[loadIdx], m_nStateSize);

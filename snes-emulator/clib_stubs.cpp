@@ -54,7 +54,7 @@ void lprintf(const char *fmt, ...) {
         buf[len-1] = '\0';
         len--;
     }
-    CLogger::Get()->Write("orchestrator", LogNotice, "%s", buf);
+    CLogger::Get()->Write("orchestrator", LogDebug, "%s", buf);
 }
 
 FILE *fopen(const char *pathname, const char *mode) {

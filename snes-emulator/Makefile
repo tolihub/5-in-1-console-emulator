@@ -1,10 +1,79 @@
 #
-# Makefile for Combined SNES-PI and MEGA-PI baremetal emulator
+# Makefile for Combined MD-NES-SNES baremetal emulator
 #
 
 CIRCLEHOME = ../circle
 
-OBJS	= main.o kernel.o osd.o snes_orchestrator.o md_orchestrator.o clib_stubs.o \
+vpath %.h ../nofrendo/src ../nofrendo/src/nofrendo ../nofrendo/src/nofrendo/nes ../nofrendo/src/nofrendo/sndhrdw ../nofrendo/src/nofrendo/cpu ../nofrendo/src/nofrendo/mappers ../nofrendo/src/nofrendo/libsnss
+
+NOFRENDO_BASE = ../nofrendo/src/nofrendo
+NOFRENDO_SRCS = \
+	  $(NOFRENDO_BASE)/bitmap.c \
+	  $(NOFRENDO_BASE)/cpu/dis6502.c \
+	  $(NOFRENDO_BASE)/cpu/nes6502.c \
+	  $(NOFRENDO_BASE)/event.c \
+	  $(NOFRENDO_BASE)/libsnss/libsnss.c \
+	  $(NOFRENDO_BASE)/log.c \
+	  ../nofrendo/src/statefile_wrapper.c \
+	  $(NOFRENDO_BASE)/mappers/map000.c \
+	  $(NOFRENDO_BASE)/mappers/map001.c \
+	  $(NOFRENDO_BASE)/mappers/map002.c \
+	  $(NOFRENDO_BASE)/mappers/map003.c \
+	  $(NOFRENDO_BASE)/mappers/map004.c \
+	  $(NOFRENDO_BASE)/mappers/map005.c \
+	  $(NOFRENDO_BASE)/mappers/map007.c \
+	  $(NOFRENDO_BASE)/mappers/map008.c \
+	  $(NOFRENDO_BASE)/mappers/map009.c \
+	  $(NOFRENDO_BASE)/mappers/map011.c \
+	  $(NOFRENDO_BASE)/mappers/map015.c \
+	  $(NOFRENDO_BASE)/mappers/map016.c \
+	  $(NOFRENDO_BASE)/mappers/map018.c \
+	  $(NOFRENDO_BASE)/mappers/map019.c \
+	  $(NOFRENDO_BASE)/mappers/map024.c \
+	  $(NOFRENDO_BASE)/mappers/map032.c \
+	  $(NOFRENDO_BASE)/mappers/map033.c \
+	  $(NOFRENDO_BASE)/mappers/map034.c \
+	  $(NOFRENDO_BASE)/mappers/map040.c \
+	  $(NOFRENDO_BASE)/mappers/map041.c \
+	  $(NOFRENDO_BASE)/mappers/map042.c \
+	  $(NOFRENDO_BASE)/mappers/map046.c \
+	  $(NOFRENDO_BASE)/mappers/map050.c \
+	  $(NOFRENDO_BASE)/mappers/map064.c \
+	  $(NOFRENDO_BASE)/mappers/map065.c \
+	  $(NOFRENDO_BASE)/mappers/map066.c \
+	  $(NOFRENDO_BASE)/mappers/map069.c \
+	  $(NOFRENDO_BASE)/mappers/map070.c \
+	  $(NOFRENDO_BASE)/mappers/map073.c \
+	  $(NOFRENDO_BASE)/mappers/map075.c \
+	  $(NOFRENDO_BASE)/mappers/map078.c \
+	  $(NOFRENDO_BASE)/mappers/map079.c \
+	  $(NOFRENDO_BASE)/mappers/map085.c \
+	  $(NOFRENDO_BASE)/mappers/map087.c \
+	  $(NOFRENDO_BASE)/mappers/map093.c \
+	  $(NOFRENDO_BASE)/mappers/map094.c \
+	  $(NOFRENDO_BASE)/mappers/map099.c \
+	  $(NOFRENDO_BASE)/mappers/map160.c \
+	  $(NOFRENDO_BASE)/mappers/map225.c \
+	  $(NOFRENDO_BASE)/mappers/map229.c \
+	  $(NOFRENDO_BASE)/mappers/map231.c \
+	  $(NOFRENDO_BASE)/mappers/mapvrc.c \
+	  $(NOFRENDO_BASE)/memguard.c \
+	  $(NOFRENDO_BASE)/nes/mmclist.c \
+	  $(NOFRENDO_BASE)/nes/nes.c \
+	  $(NOFRENDO_BASE)/nes/nesinput.c \
+	  $(NOFRENDO_BASE)/nes/nes_mmc.c \
+	  $(NOFRENDO_BASE)/nes/nes_pal.c \
+	  $(NOFRENDO_BASE)/nes/nes_ppu.c \
+	  $(NOFRENDO_BASE)/nes/nes_rom.c \
+	  $(NOFRENDO_BASE)/nes/nesstate.c \
+	  $(NOFRENDO_BASE)/sndhrdw/fds_snd.c \
+	  $(NOFRENDO_BASE)/sndhrdw/mmc5_snd.c \
+	  $(NOFRENDO_BASE)/sndhrdw/nes_apu.c \
+	  $(NOFRENDO_BASE)/sndhrdw/vrcvisnd.c \
+	  $(NOFRENDO_BASE)/vid_drv.c
+NOFRENDO_OBJS = $(patsubst %.c,%.o,$(NOFRENDO_SRCS))
+
+OBJS	= main.o kernel.o osd.o snes_orchestrator.o nes_orchestrator.o nofrendo_host.o md_orchestrator.o clib_stubs.o \
 	  ../snes9x/apu/apu.o \
 	  ../snes9x/apu/bapu/dsp/sdsp.o \
 	  ../snes9x/apu/bapu/smp/smp.o \
@@ -144,7 +213,8 @@ OBJS	= main.o kernel.o osd.o snes_orchestrator.o md_orchestrator.o clib_stubs.o 
 	  ../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib/decompress/huf_decompress.o \
 	  ../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib/decompress/zstd_ddict.o \
 	  ../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib/decompress/zstd_decompress_block.o \
-	  ../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib/decompress/zstd_decompress.o
+	  ../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib/decompress/zstd_decompress.o \
+	  $(NOFRENDO_OBJS)
 
 SNESPI_VERSION = $(shell cat ../VERSION 2>/dev/null || echo 1.0)
 MEGAPI_VERSION = $(shell cat ../VERSION 2>/dev/null || echo 1.0)
@@ -152,7 +222,7 @@ MEGAPI_VERSION = $(shell cat ../VERSION 2>/dev/null || echo 1.0)
 # Combined compiler definitions
 DEFS     = -DSNESPI_VERSION="\"$(SNESPI_VERSION)\"" -DMEGAPI_VERSION="\"$(MEGAPI_VERSION)\"" \
            -DPIXEL_FORMAT=RGB565 -DALLOW_CPU_OVERCLOCK=1 -DHAVE_STDINT_H -DHAVE_STRINGS_H -D_GNU_SOURCE \
-           -D_USE_DRZ80 -DEMU_C68K -D_ASM_DRAW_C -D_ASM_MEMORY_C -D_ASM_YM2612_C -D_ASM_MISC_C -D_ASM_CD_MEMORY_C -DNO_32X -DNO_SMS -DUSE_LIBCHDR -DZ7_ST -DEL_LOGMASK=0xc0000000
+           -D_USE_DRZ80 -DEMU_C68K -D_ASM_DRAW_C -D_ASM_MEMORY_C -D_ASM_YM2612_C -D_ASM_MISC_C -D_ASM_CD_MEMORY_C -DNO_32X -DNO_SMS -DUSE_LIBCHDR -DZ7_ST -DEL_LOGMASK=0xc0000000 -DAUDIO=1 -UNOFRENDO_DEBUG
 
 # Base include path order default (Snes9x first)
 INCS     = -I../snes9x -I../snes9x/apu -I../snes9x/apu/bapu \
@@ -201,6 +271,13 @@ snes_orchestrator.o: CPPFLAGS += -I../snes9x -I../snes9x/apu -I../snes9x/apu/bap
 md_orchestrator.o: INCS = -I../picodrive -I../picodrive/pico -I../picodrive/cpu -I../picodrive/pico/sound -I../picodrive/zlib -I../picodrive/pico/cd/libchdr/include -I../picodrive/pico/cd/libchdr/deps/lzma-24.05/include -I../picodrive/pico/cd/libchdr/deps/zstd-1.5.6/lib -I$(CIRCLEHOME)/addon/fatfs -I$(CIRCLEHOME)/addon
 md_orchestrator.o: CFLAGS += -I../picodrive -I../picodrive/pico -I../picodrive/cpu -I../picodrive/pico/sound -I../picodrive/zlib
 md_orchestrator.o: CPPFLAGS += -I../picodrive -I../picodrive/pico -I../picodrive/cpu -I../picodrive/pico/sound -I../picodrive/zlib
+
+nes_orchestrator.o nofrendo_host.o: INCS = -I../nofrendo/src -I../nofrendo/src/nofrendo -I../nofrendo/src/nofrendo/nes -I../nofrendo/src/nofrendo/sndhrdw -I../nofrendo/src/nofrendo/cpu -I../nofrendo/src/nofrendo/libsnss -I../nofrendo/src/nofrendo/mappers -I$(CIRCLEHOME)/addon/fatfs -I$(CIRCLEHOME)/addon
+nes_orchestrator.o nofrendo_host.o: CFLAGS += -I../nofrendo/src -I../nofrendo/src/nofrendo -I../nofrendo/src/nofrendo/nes -I../nofrendo/src/nofrendo/sndhrdw -I../nofrendo/src/nofrendo/cpu -I../nofrendo/src/nofrendo/libsnss -I../nofrendo/src/nofrendo/mappers
+nes_orchestrator.o nofrendo_host.o: CPPFLAGS += -I../nofrendo/src -I../nofrendo/src/nofrendo -I../nofrendo/src/nofrendo/nes -I../nofrendo/src/nofrendo/sndhrdw -I../nofrendo/src/nofrendo/cpu -I../nofrendo/src/nofrendo/libsnss -I../nofrendo/src/nofrendo/mappers
+
+$(NOFRENDO_BASE)/%.o ../nofrendo/src/%.o: INCS = -I../nofrendo/src -I../nofrendo/src/nofrendo -I../nofrendo/src/nofrendo/nes -I../nofrendo/src/nofrendo/sndhrdw -I../nofrendo/src/nofrendo/cpu -I../nofrendo/src/nofrendo/libsnss -I../nofrendo/src/nofrendo/mappers -I$(CIRCLEHOME)/addon/fatfs -I$(CIRCLEHOME)/addon
+$(NOFRENDO_BASE)/%.o ../nofrendo/src/%.o: CFLAGS += -I../nofrendo/src -I../nofrendo/src/nofrendo -I../nofrendo/src/nofrendo/nes -I../nofrendo/src/nofrendo/sndhrdw -I../nofrendo/src/nofrendo/cpu -I../nofrendo/src/nofrendo/libsnss -I../nofrendo/src/nofrendo/mappers -Wno-unused-result -Wno-sign-compare -Wno-unused-variable
 
 # Custom assembler rule for lowercase .s files (Cyclone, etc.)
 %.o: %.s

@@ -217,6 +217,7 @@ CKernel::CKernel(void)
       m_pKeyboard(nullptr),
       m_pOSDMenu(nullptr),
       m_pSNESOrchestrator(nullptr),
+      m_pNESOrchestrator(nullptr),
       m_pMDOrchestrator(nullptr),
       m_ShutdownMode(ShutdownNone)
 {
@@ -240,7 +241,7 @@ boolean CKernel::Initialize(void) {
     boolean bOK = TRUE;
 
     // Check if serial logging is enabled in cmdline.txt (e.g. logdev=ttyS1)
-    boolean bEnableSerial = FALSE;
+    boolean bEnableSerial = TRUE; // Force serial logging for troubleshooting
     const char *pLogDevice = m_Options.GetLogDevice();
     if (pLogDevice != nullptr && strncmp(pLogDevice, "ttyS", 4) == 0) {
         bEnableSerial = TRUE;
@@ -256,7 +257,7 @@ boolean CKernel::Initialize(void) {
     }
 
     if (bOK) {
-        m_Logger.Write("kernel", LogNotice, "MEGA-SNES Pi Metal Kernel Initializing...");
+        m_Logger.Write("kernel", LogNotice, "MD-NES-SNES Kernel Initializing...");
     }
 
     // Initialize safe shutdown GPIO pins for Retroflag PiCase as early as possible
@@ -314,7 +315,7 @@ boolean CKernel::Initialize(void) {
 }
 
 TShutdownMode CKernel::Run(void) {
-    m_Logger.Write("kernel", LogNotice, "MEGA-SNES Pi Metal Baremetal Emulator Booting...");
+    m_Logger.Write("kernel", LogNotice, "MD-NES-SNES Baremetal Emulator Booting...");
     
     // Start secondary cores
     m_MultiCore.Run(0);
@@ -341,6 +342,9 @@ void CKernel::RunOrchestrator() {
 
     m_pSNESOrchestrator = new CSNESOrchestrator(&m_FileSystem);
     m_pSNESOrchestrator->Initialize();
+
+    m_pNESOrchestrator = new CNESOrchestrator(&m_FileSystem);
+    m_pNESOrchestrator->Initialize();
 
     m_pMDOrchestrator = new CMDOrchestrator(&m_FileSystem);
     m_pMDOrchestrator->Initialize();
@@ -481,6 +485,8 @@ void CKernel::RunOrchestrator() {
             }
             if (doL || doR) {
                 if (g_SharedState.active_emu_mode == EmuMode_SNES) {
+                    g_SharedState.active_emu_mode = EmuMode_NES;
+                } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
                     g_SharedState.active_emu_mode = EmuMode_MD;
                 } else {
                     g_SharedState.active_emu_mode = EmuMode_SNES;
@@ -505,6 +511,13 @@ void CKernel::RunOrchestrator() {
                         g_SharedState.start_line[1] = 0;
                         g_SharedState.game_w[1] = 256;
                         g_SharedState.game_h[1] = 224;
+                    } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                        g_SharedState.start_line[0] = 0;
+                        g_SharedState.game_w[0] = 256;
+                        g_SharedState.game_h[0] = 240;
+                        g_SharedState.start_line[1] = 0;
+                        g_SharedState.game_w[1] = 256;
+                        g_SharedState.game_h[1] = 240;
                     } else {
                         g_SharedState.start_line[0] = 8;
                         g_SharedState.game_w[0] = 320;
@@ -519,6 +532,8 @@ void CKernel::RunOrchestrator() {
                     boolean loaded = FALSE;
                     if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                         loaded = m_pSNESOrchestrator->LoadROM(fullPath, nRomSize);
+                    } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                        loaded = m_pNESOrchestrator->LoadROM(fullPath, nRomSize);
                     } else {
                         s_Is3ButtonGame = !is6ButtonGame(pRomName);
                         loaded = m_pMDOrchestrator->LoadROM(fullPath, nRomSize);
@@ -537,6 +552,8 @@ void CKernel::RunOrchestrator() {
             // Run emulator frame based on active system
             if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                 m_pSNESOrchestrator->RunFrame();
+            } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                m_pNESOrchestrator->RunFrame();
             } else {
                 m_pMDOrchestrator->RunFrame();
             }
@@ -554,6 +571,8 @@ void CKernel::RunOrchestrator() {
                 g_SharedState.save_state_requested = FALSE;
                 if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                     m_pSNESOrchestrator->SaveState(0);
+                } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                    m_pNESOrchestrator->SaveState(0);
                 } else {
                     m_pMDOrchestrator->SaveState(0);
                 }
@@ -564,6 +583,8 @@ void CKernel::RunOrchestrator() {
                 g_SharedState.load_state_requested = FALSE;
                 if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                     m_pSNESOrchestrator->LoadState(0);
+                } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                    m_pNESOrchestrator->LoadState(0);
                 } else {
                     m_pMDOrchestrator->LoadState(0);
                 }
@@ -574,6 +595,8 @@ void CKernel::RunOrchestrator() {
                 g_SharedState.rewind_requested = FALSE;
                 if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                     m_pSNESOrchestrator->RewindState();
+                } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                    m_pNESOrchestrator->RewindState();
                 } else {
                     m_pMDOrchestrator->RewindState();
                 }
@@ -582,9 +605,13 @@ void CKernel::RunOrchestrator() {
             }
 
             // Lock to 60/50 FPS (using microsecond precision ticks depending on active ROM region)
-            s64 frame_time = 16666; // default 60 FPS (16.666 ms)
+            s64 frame_time = 16667; // default 60 FPS
             if (g_SharedState.active_emu_mode == EmuMode_SNES) {
                 if (m_pSNESOrchestrator->IsPAL()) {
+                    frame_time = 20000; // 50 FPS for PAL (20 ms)
+                }
+            } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                if (m_pNESOrchestrator->IsPAL()) {
                     frame_time = 20000; // 50 FPS for PAL (20 ms)
                 }
             } else {
@@ -593,13 +620,21 @@ void CKernel::RunOrchestrator() {
                 }
             }
 
-            static u64 last_time = CTimer::GetClockTicks64();
-            u64 current_time = CTimer::GetClockTicks64();
-            s64 elapsed = current_time - last_time;
-            if (elapsed < frame_time) {
-                CTimer::SimpleusDelay(frame_time - elapsed);
+            // Use an absolute schedule to reduce frame pacing jitter in smooth scrolling scenes.
+            static u64 next_frame_time = 0;
+            u64 now = CTimer::GetClockTicks64();
+
+            if (next_frame_time == 0) {
+                next_frame_time = now + frame_time;
+            } else {
+                if (now < next_frame_time) {
+                    CTimer::SimpleusDelay(next_frame_time - now);
+                } else if (now - next_frame_time > (u64)(frame_time * 4)) {
+                    // Resync after long stalls (ROM loading, breakpoint-like pauses).
+                    next_frame_time = now;
+                }
+                next_frame_time += frame_time;
             }
-            last_time = CTimer::GetClockTicks64();
         }
     }
 
@@ -668,7 +703,6 @@ void CKernel::RunVideoDomain() {
 
                 int selected = g_SharedState.menu_selected_idx;
                 int num_lines = g_SharedState.menu_num_lines;
-                m_Logger.Write("video", LogNotice, "OSD Redraw started. num_lines=%d, selected=%d", num_lines, selected);
 
                 // Draw menu elements onto OSD backbuffer to prevent flickering (pure black background)
                 DrawRect(pBackBuffer, SCREEN_WIDTH, 0, 0, SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1, COLOR15(0, 0, 0));
@@ -683,9 +717,11 @@ void CKernel::RunVideoDomain() {
                 // Draw Title (pure white)
                 char title_str[64];
                 if (g_SharedState.active_emu_mode == EmuMode_SNES) {
-                    snprintf(title_str, sizeof(title_str), "--- MEGA-SNES PI METAL (SNES) ---");
+                    snprintf(title_str, sizeof(title_str), "### SNES Baremetal Emulator ###");
+                } else if (g_SharedState.active_emu_mode == EmuMode_NES) {
+                    snprintf(title_str, sizeof(title_str), "### NES Baremetal Emulator ###");
                 } else {
-                    snprintf(title_str, sizeof(title_str), "--- MEGA-SNES PI METAL (Mega Drive) ---");
+                    snprintf(title_str, sizeof(title_str), "### Mega Drive Baremetal Emulator ###");
                 }
                 int title_w = strlen(title_str) * 8;
                 int title_x = (SCREEN_WIDTH - title_w) / 2;
@@ -701,7 +737,7 @@ void CKernel::RunVideoDomain() {
                 DrawRect(pBackBuffer, SCREEN_WIDTH, x1 + 20, y1 + 40, x2 - 20, y1 + 41, COLOR15(6, 6, 6));
 
                 // Draw tabs
-                int num_tabs = (g_SharedState.active_emu_mode == EmuMode_SNES) ? 5 : 6;
+                int num_tabs = (g_SharedState.active_emu_mode == EmuMode_MD) ? 6 : 5;
                 int active_tab = g_SharedState.menu_active_tab;
                 int tab_width = 80;
                 int tab_spacing = 8;
@@ -834,14 +870,16 @@ void CKernel::RunVideoDomain() {
                 int game_h = g_SharedState.game_h[read_idx];
                 int start_line = g_SharedState.start_line[read_idx];
  
-                if (game_h < 1) game_h = 224;
+                if (game_h < 1) {
+                    game_h = (g_SharedState.active_emu_mode == EmuMode_NES) ? 240 : 224;
+                }
  
-                if (g_SharedState.active_emu_mode == EmuMode_SNES) {
+                if (g_SharedState.active_emu_mode == EmuMode_SNES || g_SharedState.active_emu_mode == EmuMode_NES) {
                     int game_w = g_SharedState.game_w[read_idx];
                     if (game_w < 1) game_w = 256;
                     if (game_w > 512) game_w = 512;
                     if (game_h > 480) game_h = 480;
- 
+
                     int out_w = 512;
                     int out_h = (game_h <= 240) ? game_h * 2 : game_h;
  
@@ -1084,7 +1122,7 @@ void CKernel::GamePadStatusHandler(unsigned nDeviceIndex, const TGamePadState *p
     // pad bit 9: SNES R (RT/RB -> R)
     // pad bit 10: SNES Start
     // pad bit 11: SNES Select
-    if (g_SharedState.in_menu || g_SharedState.active_emu_mode == EmuMode_SNES) {
+    if (g_SharedState.in_menu || g_SharedState.active_emu_mode != EmuMode_MD) {
         if (pState->buttons & GamePadButtonA)     pad |= (1 << 5);  // SNES B (bottom button)
         if (pState->buttons & GamePadButtonB)     pad |= (1 << 4);  // SNES A (right button)
         if (pState->buttons & GamePadButtonX)     pad |= (1 << 7);  // SNES Y (left button)
@@ -1194,7 +1232,7 @@ void CKernel::KeyboardStatusHandlerRaw(unsigned char ucModifiers, const unsigned
         if (key == 0x50) pad |= (1 << 2); // Left arrow
         if (key == 0x4F) pad |= (1 << 3); // Right arrow
 
-        if (g_SharedState.in_menu || g_SharedState.active_emu_mode == EmuMode_SNES) {
+        if (g_SharedState.in_menu || g_SharedState.active_emu_mode != EmuMode_MD) {
             if (key == 0x1B) pad |= (1 << 4); // X key -> SNES A (bit 4)
             if (key == 0x1D) pad |= (1 << 5); // Z key -> SNES B (bit 5)
             if (key == 0x19) pad |= (1 << 6); // V key -> SNES X (bit 6)
